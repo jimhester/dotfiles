@@ -2,7 +2,7 @@ model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 approvals_reviewer = "auto_review"
 [tui]
-theme = "solarized-light"
+theme = "solarized-dark"
 status_line = ["model-with-reasoning", "context-used", "current-dir"]
 screen_reader_detection_done = true
 
