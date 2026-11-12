@@ -87,3 +87,4 @@ camClear() {
     sudo killall AppleCameraAssistant
     sudo killall VDCAssistant
 }
+
