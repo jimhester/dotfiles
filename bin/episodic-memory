@@ -27,6 +27,13 @@ find_node() {
       return
     fi
   done
+  # nvm (Linux): newest installed v24.x.
+  local nvm24
+  nvm24="$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v24.* 2>/dev/null | sort -V | tail -1)"
+  if [[ -n "$nvm24" && -x "$nvm24/bin/node" ]]; then
+    echo "$nvm24/bin/node"
+    return
+  fi
   command -v node || { echo "episodic-memory: no node found; set EPISODIC_MEMORY_NODE" >&2; exit 1; }
 }
 

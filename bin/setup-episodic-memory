@@ -60,10 +60,12 @@ done
 make_link "$OMP_AGENT_DIR/hooks/post" "$DOTFILES_DIR/omp/hooks/post"
 
 # Linux with a systemd user manager: one server for every agent instead of a
-# node process per agent. systemd's PATH lacks nvm etc., so pin the Node now.
+# node process per agent. The wrapper picks the Node (node@24 / nvm v24); pin
+# one only when EPISODIC_MEMORY_NODE overrides that choice.
 MCP_PORT=47231
 if [[ "$OSTYPE" == linux* ]] && systemctl --user show-environment >/dev/null 2>&1; then
-  node_bin="${EPISODIC_MEMORY_NODE:-$(command -v node)}"
+  node_env=""
+  [[ -n "${EPISODIC_MEMORY_NODE:-}" ]] && node_env="Environment=EPISODIC_MEMORY_NODE=$EPISODIC_MEMORY_NODE"
   unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   mkdir -p "$unit_dir"
   cat > "$unit_dir/episodic-memory.service" <<EOF
@@ -72,7 +74,7 @@ Description=Episodic memory MCP server shared by all agents (http://127.0.0.1:$M
 
 [Service]
 ExecStart=$WRAPPER serve --port $MCP_PORT
-Environment=EPISODIC_MEMORY_NODE=$node_bin
+$node_env
 Restart=always
 RestartSec=2
 MemoryMax=1G
