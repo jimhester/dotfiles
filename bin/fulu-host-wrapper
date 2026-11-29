@@ -1,0 +1,43 @@
+#!/bin/sh
+# fulu-host-wrapper: launch FULU's Linux BambuNetwork bridge host for bambu-printer-mcp
+# (set BAMBU_NETWORK_BRIDGE_COMMAND to this script).
+#
+# Environment (all optional):
+#   FULU_RUNTIME_DIR           FULU host runtime (default ~/.local/share/fulu-runtime)
+#   BAMBU_NETWORK_CONFIG_DIR   bridge config dir, as passed by bambu-printer-mcp
+#   BAMBU_STUDIO_SESSION       Bambu Studio's BambuNetworkEngine.conf to reuse for cloud
+#                              sign-in (default: Studio's own on Linux, or the Windows
+#                              user's %APPDATA% copy under WSL)
+
+runtime_dir="${FULU_RUNTIME_DIR:-$HOME/.local/share/fulu-runtime}"
+config_dir="${BAMBU_NETWORK_CONFIG_DIR:-$HOME/.config/bambu-printer-mcp/bambu-network}"
+
+studio_session() {
+    if [ -n "${BAMBU_STUDIO_SESSION:-}" ]; then
+        printf '%s\n' "$BAMBU_STUDIO_SESSION"
+    elif [ -f "$HOME/.config/BambuStudio/BambuNetworkEngine.conf" ]; then
+        printf '%s\n' "$HOME/.config/BambuStudio/BambuNetworkEngine.conf"
+    elif command -v wslpath >/dev/null 2>&1; then
+        # Windows PATH is often not appended inside WSL, so fall back to cmd.exe's usual location.
+        cmd=$(command -v cmd.exe || echo /mnt/c/Windows/System32/cmd.exe)
+        # </dev/null: stdin carries the bridge protocol and must reach the host untouched.
+        appdata=$(cd /mnt/c 2>/dev/null && "$cmd" /d /c echo %APPDATA% </dev/null 2>/dev/null | tr -d '\r')
+        [ -n "$appdata" ] && printf '%s/BambuStudio/BambuNetworkEngine.conf\n' "$(wslpath -u "$appdata")"
+    fi
+}
+
+# Reuse Bambu Studio's cloud sign-in. -u keeps whichever copy is newer, so a session
+# the plug-in refreshed itself is not overwritten by an older one.
+session=$(studio_session)
+if [ -n "$session" ] && [ -f "$session" ]; then
+    (umask 077 && mkdir -p "$config_dir" && cp -u "$session" "$config_dir/BambuNetworkEngine.conf" &&
+        chmod 600 "$config_dir/BambuNetworkEngine.conf") || true
+fi
+
+# The plug-in's HTTPS uploads to Bambu Cloud need a CA bundle (else -3010 / curl error 60).
+export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+export CURL_CA_BUNDLE="${CURL_CA_BUNDLE:-$SSL_CERT_FILE}"
+export SSL_CERT_DIR="${SSL_CERT_DIR:-/etc/ssl/certs}"
+
+# FULU #50: give the host a real pipe for stdout (Node.js passes a socket).
+"$runtime_dir/linux-x86_64/pjarczak_bambu_linux_host" "$@" | cat

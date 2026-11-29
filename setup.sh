@@ -130,6 +130,9 @@ launchctl load ~/Library/LaunchAgents/com.jimhester.fix-metatron-acl.plist 2>/de
 # llm CLI wrapper (Netflix Model Gateway via uvx)
 make_link ~/.local/bin/llm "$DOTFILES_DIR/zsh/bin/llm"
 
+# FULU bridge launcher for bambu-printer-mcp (BAMBU_NETWORK_BRIDGE_COMMAND)
+make_link ~/.local/bin/fulu-host-wrapper "$DOTFILES_DIR/bin/fulu-host-wrapper"
+
 # Claude Code config
 make_link ~/.claude/CLAUDE.md "$DOTFILES_DIR/claude/CLAUDE.md"
 
