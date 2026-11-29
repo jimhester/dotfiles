@@ -9,6 +9,8 @@ panel_bg = "reset"
 sidebar_bg = "#000000"
 
 [terminal]
+# Windows Terminal renders sixel, not kitty graphics (needs the sixel-output herdr build).
+graphics_protocol = "sixel"
 shell_mode = "login"
 
 [keys]
