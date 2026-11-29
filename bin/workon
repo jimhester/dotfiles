@@ -349,7 +349,7 @@ def open_workspace(
 PANE_READY_TIMEOUT = 20.0
 
 
-def start_agent(task: Task, pane_id: str) -> None:
+def start_agent(task: Task, pane_id: str, model: str | None = None) -> None:
     command = [
         "herdr",
         "agent",
@@ -360,6 +360,8 @@ def start_agent(task: Task, pane_id: str) -> None:
         "--pane",
         pane_id,
     ]
+    if model:
+        command += ["--", "--model", model]
     deadline = time.monotonic() + PANE_READY_TIMEOUT
     while True:
         result = run(command, check=False)
@@ -386,6 +388,9 @@ def parser() -> argparse.ArgumentParser:
         "--no-focus", action="store_true", help="create the workspace in the background"
     )
     result.add_argument(
+        "--model", help="omp model for the agent (default: omp's default role)"
+    )
+    result.add_argument(
         "--dry-run",
         action="store_true",
         help="show the resolved launch without changing anything",
@@ -407,6 +412,7 @@ def main() -> None:
                     "repo": str(repo),
                     "base": base,
                     "agent_name": agent_name(task),
+                    "model": args.model,
                     **task.__dict__,
                 },
                 indent=2,
@@ -430,7 +436,7 @@ def main() -> None:
         return
 
     print(f"Starting omp on branch {task.branch} (workspace {workspace_id})")
-    start_agent(task, pane_id)
+    start_agent(task, pane_id, args.model)
     run(["herdr", "agent", "prompt", pane_id, task.prompt])
     print(f"Dispatched: {task.label}")
 

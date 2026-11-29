@@ -34,6 +34,13 @@ Use `--no-focus` to dispatch in the background. When dispatching multiple tasks,
 invoke `workon --no-focus` separately for each task so each gets its own worktree
 and omp agent.
 
+Use `--model MODEL` to start the agent on a model other than omp's default,
+for example a cheaper one for routine fixes:
+
+```bash
+workon --no-focus --model anthropic/claude-sonnet-5-5 123
+```
+
 Use `--dry-run` when the target, branch, or prompt needs verification before
 creating anything:
 
