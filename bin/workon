@@ -166,14 +166,14 @@ def github_task(task_ref: str, repo: Path, repo_name: str | None) -> Task | None
         label=label,
         branch=f"issue-{number}-{slugify(title)}",
         prompt=(
-            f"Complete GitHub issue {url} end-to-end.\n\n"
+            f"Work on GitHub issue {url}.\n\n"
             f"Issue title: {title}\n\n"
             f"Issue body:\n{body}\n\n"
             f"Issue comments (oldest to newest):\n{comment_context}\n\n"
             "Read the repository's AGENTS.md and other local instructions first. "
             "Use the issue body and full comment thread above when determining the "
-            "intended change. Implement and test the change, and create a pull "
-            "request when ready."
+            "intended change. Implement and test the change, then open a pull "
+            "request and stop: do not merge it."
         ),
     )
 
@@ -185,7 +185,10 @@ def jira_task(task_ref: str) -> Task | None:
         return Task(
             label=task_ref,
             branch=task_ref,
-            prompt=f"Complete Jira issue {task_ref} end-to-end.",
+            prompt=(
+                f"Work on Jira issue {task_ref}. Implement and test the change, "
+                "then open a pull request and stop: do not merge it."
+            ),
         )
 
     issue = run_json(["acli", "jira", "workitem", "view", task_ref, "--json"])
@@ -194,9 +197,10 @@ def jira_task(task_ref: str) -> Task | None:
         label=f"{task_ref} {title}",
         branch=f"{task_ref}-{slugify(title)}",
         prompt=(
-            f"Complete Jira issue {task_ref} end-to-end. Read the repository's "
+            f"Work on Jira issue {task_ref}. Read the repository's "
             "AGENTS.md and other local instructions first. Fetch the issue details, "
-            "implement and test the change, and create a pull request when ready."
+            "implement and test the change, then open a pull request and stop: do "
+            "not merge it."
         ),
     )
 
@@ -209,9 +213,10 @@ def resolve_task(task_ref: str, repo: Path, repo_name: str | None) -> Task:
         label=task_ref,
         branch=f"task-{slugify(task_ref)}",
         prompt=(
-            f"Complete this task end-to-end: {task_ref}\n\n"
+            f"Work on this task: {task_ref}\n\n"
             "Read the repository's AGENTS.md and other local instructions first. "
-            "Implement and test the change, and create a pull request when ready."
+            "Implement and test the change, then open a pull request and stop: do "
+            "not merge it."
         ),
     )
 
