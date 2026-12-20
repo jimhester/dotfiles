@@ -257,9 +257,3 @@ options(
   reprex.highlight.font_size = 50,
   usethis.destdir = "~/pkg"
 )
-#### nflxmetatron start ####
-if (interactive() && requireNamespace("nflxmetatron", quietly = TRUE)) {
-  options(rsconnect.http = nflxmetatron:::httpMetatronCurl)
-  options(packrat.dependency.discovery.renv = FALSE)
-}
-#### nflxmetatron end ####

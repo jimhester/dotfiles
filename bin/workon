@@ -99,17 +99,6 @@ def agent_name(task: Task) -> str:
     return f"{prefix}-{digest}"
 
 
-def github_cli(task_ref: str, repo: Path) -> str:
-    origin = git_output(repo, "remote", "get-url", "origin", check=False)
-    if (
-        "github.netflix.net" in task_ref
-        or "github.netflix.net" in origin
-        or "git.netflix.net" in origin
-    ) and shutil.which("ghe"):
-        return "ghe"
-    return "gh"
-
-
 def github_task(task_ref: str, repo: Path, repo_name: str | None) -> Task | None:
     issue_number: str | None = None
     issue_url: str | None = None
@@ -125,20 +114,17 @@ def github_task(task_ref: str, repo: Path, repo_name: str | None) -> Task | None
     if not issue_number:
         return None
 
-    cli = github_cli(task_ref, repo)
     view_target = issue_url or issue_number
-    if cli == "ghe" and repo_name and not issue_url:
-        view_target = f"https://github.netflix.net/{repo_name}/issues/{issue_number}"
 
     command = [
-        cli,
+        "gh",
         "issue",
         "view",
         view_target,
         "--json",
         "number,title,url,body,comments",
     ]
-    if repo_name and not issue_url and cli != "ghe":
+    if repo_name and not issue_url:
         command.extend(["--repo", repo_name])
     issue = run_json(command)
     number = int(issue["number"])

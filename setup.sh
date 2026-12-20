@@ -113,22 +113,11 @@ else
     echo "Work repo already exists at $WORK_REPO"
 fi
 
-# Herdr/omp task launcher. Do not install a `work` command: Netflix provides
-# its own agent-oriented command with that name.
+# Herdr/omp task launcher.
 make_link ~/.local/bin/workon "$DOTFILES_DIR/bin/workon"
 
 # workon skill for dispatching tasks; ~/.agents/skills is read by both omp and Codex.
 make_link ~/.agents/skills/workon "$DOTFILES_DIR/codex/skills/workon"
-
-# become-agent: run commands as limited claude-agent user
-make_link ~/.local/bin/become-agent "$DOTFILES_DIR/bin/become-agent"
-
-# Fix metatron ACLs for claude-agent after cert refresh (launchd WatchPaths)
-cp "$DOTFILES_DIR/bin/fix-metatron-acl.plist" ~/Library/LaunchAgents/com.jimhester.fix-metatron-acl.plist 2>/dev/null || true
-launchctl load ~/Library/LaunchAgents/com.jimhester.fix-metatron-acl.plist 2>/dev/null || true
-
-# llm CLI wrapper (Netflix Model Gateway via uvx)
-make_link ~/.local/bin/llm "$DOTFILES_DIR/zsh/bin/llm"
 
 # FULU bridge launcher for bambu-printer-mcp (BAMBU_NETWORK_BRIDGE_COMMAND)
 make_link ~/.local/bin/fulu-host-wrapper "$DOTFILES_DIR/bin/fulu-host-wrapper"

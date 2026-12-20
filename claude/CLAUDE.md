@@ -6,11 +6,7 @@ When presenting plan execution options (subagent-driven in current session vs pa
 
 ## Python Dependencies
 
-Never use `pip install` directly. For Netflix Newt projects (`.newt.yml`): edit `requirements.in`, then run `newt deps lock` and `newt venv` (these delegate to pynt/uv internally). For non-Newt projects: use `uv add`, `uv sync`, and `uv run`.
-
-## GitHub Enterprise
-
-A Netflix-patched `gh` CLI is installed (`~/.local/bin/gh`) that auto-detects `git.netflix.net` remotes. Use `gh` directly for all GitHub operations — no special flags or wrappers needed. Both `gh` and `ghe` point to the same binary.
+Never use `pip install` directly. Use `uv add`, `uv sync`, and `uv run`.
 
 <!-- BEGIN work-directives -->
 # Superpowers Skill Overrides
