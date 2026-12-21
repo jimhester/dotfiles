@@ -22,6 +22,8 @@ brew "herdr"
 brew "can1357/tap/omp"
 
 cask "ghostty"
+cask "tailscale-app"
+cask "font-jetbrains-mono-nerd-font"
 cask "rig"
 cask "1password"
 cask "1password-cli"

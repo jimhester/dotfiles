@@ -34,20 +34,15 @@ else
     # plugins call compdef before compinit has run: queue the calls and replay them
     typeset -ga _compdefs=()
     compdef() { _compdefs+=("${(j: :)${(@q)@}}"); }
+    # (the compinit plugin in .zsh_plugins.txt runs compinit and replays these)
     [[ -s $_plugin_zsh ]] && source "$_plugin_zsh"
-    unfunction compdef
+    # no bundle (antidote missing or clone failed): still run compinit
+    (( ${+_compdefs} )) && source ~/.config/zsh/plugins/compinit/compinit.plugin.zsh
     unset _antidote _plugin_txt _plugin_zsh
 
-    # compinit once, after the plugins have added their completions to fpath
-    autoload -Uz compinit
-    if [[ -n $ZSH_CACHE_DIR/zcompdump(#qN.mh+24) ]]; then
-        compinit -u -d "$ZSH_CACHE_DIR/zcompdump"
-    else
-        compinit -u -C -d "$ZSH_CACHE_DIR/zcompdump"
-    fi
-
-    for _c in "${_compdefs[@]}"; do eval "compdef $_c"; done
-    unset _c _compdefs
+    # fzf-tab: preview directory contents when completing cd
+    zstyle ':completion:*' menu no
+    zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls -1 --color=always $realpath'
 
     # aliases and functions
     for _f in ~/.config/zsh/*.zsh(N); do source "$_f"; done

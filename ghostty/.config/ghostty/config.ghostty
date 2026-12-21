@@ -1,3 +1,5 @@
 theme = Catppuccin Mocha
 # OLED: true black instead of Catppuccin base (#1e1e2e).
 background = #000000
+
+font-family = JetBrainsMono Nerd Font

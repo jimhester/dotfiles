@@ -20,6 +20,11 @@ ohmyzsh/ohmyzsh path:plugins/colemak
 ohmyzsh/ohmyzsh path:plugins/tmux
 ohmyzsh/ohmyzsh path:plugins/per-directory-history
 ohmyzsh/ohmyzsh path:plugins/history-substring-search
+
+# compinit runs here: everything above adds completions, everything below
+# needs compinit done. fzf-tab must precede the widget-wrapping plugins.
+~/.config/zsh/plugins/compinit
+Aloxaf/fzf-tab
 zsh-users/zsh-autosuggestions
 
 # must be last
