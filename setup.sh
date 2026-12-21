@@ -20,7 +20,7 @@ echo "Setting up dotfiles for $OS..."
 # Install packages
 echo "Installing packages..."
 if [[ "$OS" == "linux" ]]; then
-    sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq tmux stow git-delta
+    sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq tmux stow git-delta gh
 else
     [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
     brew bundle --file="$DOTFILES_DIR/Brewfile"
@@ -281,7 +281,7 @@ if [[ "$OS" == "linux" ]] && ! command -v rig >/dev/null 2>&1; then
     curl -fsSL "https://github.com/r-lib/rig/releases/download/latest/rig-linux-$(uname -m)-latest.tar.gz" | sudo tar xz -C /usr/local \
         || echo "warning: rig install failed" >&2
 fi
-if command -v rig >/dev/null 2>&1 && [[ -z "$(rig list 2>/dev/null)" ]]; then
+if command -v rig >/dev/null 2>&1 && [[ "$(rig list --json 2>/dev/null | tr -d "[:space:]")" == "[]" ]]; then
     rig add release || echo "warning: rig add release failed" >&2
 fi
 
