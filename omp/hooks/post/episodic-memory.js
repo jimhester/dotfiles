@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// Wrapper from ~/dotfiles/bin; it selects a Node that better-sqlite3 supports.
+// Wrapper from ~/.local/bin (stowed from dotfiles/bin); it selects a Node that better-sqlite3 supports.
 const cli = join(homedir(), ".local", "bin", "episodic-memory");
 
 function startSync() {

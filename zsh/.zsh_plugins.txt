@@ -1,0 +1,23 @@
+# antidote plugin list (see ~/.zshrc). The static bundle is regenerated
+# whenever this file changes.
+
+# oh-my-zsh libraries the plugins below rely on
+ohmyzsh/ohmyzsh path:lib/theme-and-appearance.zsh
+ohmyzsh/ohmyzsh path:lib/completion.zsh
+ohmyzsh/ohmyzsh path:lib/history.zsh
+ohmyzsh/ohmyzsh path:lib/key-bindings.zsh
+ohmyzsh/ohmyzsh path:lib/directories.zsh
+ohmyzsh/ohmyzsh path:lib/git.zsh
+
+ohmyzsh/ohmyzsh path:plugins/vi-mode
+ohmyzsh/ohmyzsh path:plugins/git
+ohmyzsh/ohmyzsh path:plugins/gitignore
+ohmyzsh/ohmyzsh path:plugins/jsontools
+ohmyzsh/ohmyzsh path:plugins/colemak
+ohmyzsh/ohmyzsh path:plugins/tmux
+ohmyzsh/ohmyzsh path:plugins/per-directory-history
+zsh-users/zsh-history-substring-search
+zsh-users/zsh-autosuggestions
+
+# must be last
+zsh-users/zsh-syntax-highlighting

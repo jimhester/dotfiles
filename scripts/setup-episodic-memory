@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Installs episodic-memory and wires it into Oh My Pi (omp):
+#   - clones jimhester/episodic-memory (obra fork with omp parser fixes) to $EPISODIC_MEMORY_DIR (default ~/p/episodic-memory)
+#   - expects the bin/episodic-memory wrapper to be stowed into ~/.local/bin
+#   - links omp/hooks/post (session_start/session_shutdown sync) into omp
+#   - registers the episodic-memory MCP server in omp's mcp.json: on Linux with
+#     systemd, one shared HTTP server (episodic-memory.service, a user unit)
+#     for every agent; elsewhere, a stdio server per agent
+#
+# Safe to re-run. Called from setup.sh.
+
+set -euo pipefail
+
+DOTFILES_DIR="$HOME/dotfiles"
+EM_DIR="${EPISODIC_MEMORY_DIR:-$HOME/p/episodic-memory}"
+OMP_AGENT_DIR="${OMP_HOME:-$HOME/.omp}/agent"
+WRAPPER="$HOME/.local/bin/episodic-memory"
+
+make_link() {
+  mkdir -p "${1%/*}"
+  if [[ -h "$1" ]]; then
+    rm "$1"
+  elif [[ -e "$1" ]]; then
+    mv "$1" "$1.bak.$(date +%Y%m%d%H%M%S)"
+  fi
+  ln -s "$2" "$1"
+}
+
+# better-sqlite3 does not compile on Node 26; the wrapper prefers node@24.
+if [[ "$OSTYPE" == darwin* ]]; then
+  brew install node@24
+  # Installing node@24 can upgrade shared deps (e.g. simdjson) without
+  # relinking Homebrew's `node`, leaving it unable to start.
+  brew_node="$(brew --prefix)/opt/node/bin/node"
+  if [[ -x "$brew_node" ]] && ! "$brew_node" -v >/dev/null 2>&1; then
+    brew upgrade node
+  fi
+elif [[ -z "${EPISODIC_MEMORY_NODE:-}" ]]; then
+  echo "Linux: install Node 20-25 and set EPISODIC_MEMORY_NODE if it is not node@24 from Homebrew or the default node." >&2
+fi
+
+if [[ ! -d "$EM_DIR" ]]; then
+  git clone https://github.com/jimhester/episodic-memory.git "$EM_DIR"
+fi
+
+[[ -x "$WRAPPER" ]] || { echo "$WRAPPER missing; run setup.sh (stow bin) first" >&2; exit 1; }
+
+# First run installs dependencies and builds the native binding.
+"$WRAPPER" --help >/dev/null
+
+# An `npm link`ed episodic-memory runs under the default Node, where the
+# native binding may not load; it must not shadow the wrapper.
+for bin in $(type -ap episodic-memory); do
+  if [[ "$bin" != "$WRAPPER" ]]; then
+    echo "warning: $bin shadows or duplicates $WRAPPER; remove it (e.g. npm rm -g episodic-memory)" >&2
+  fi
+done
+
+# omp skips symlinked hook files, so link the directory instead.
+make_link "$OMP_AGENT_DIR/hooks/post" "$DOTFILES_DIR/omp/hooks/post"
+
+# Linux with a systemd user manager: one server for every agent instead of a
+# node process per agent. The wrapper picks the Node (node@24 / nvm v24); pin
+# one only when EPISODIC_MEMORY_NODE overrides that choice.
+MCP_PORT=47231
+if [[ "$OSTYPE" == linux* ]] && systemctl --user show-environment >/dev/null 2>&1; then
+  node_env=""
+  [[ -n "${EPISODIC_MEMORY_NODE:-}" ]] && node_env="Environment=EPISODIC_MEMORY_NODE=$EPISODIC_MEMORY_NODE"
+  unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  mkdir -p "$unit_dir"
+  cat > "$unit_dir/episodic-memory.service" <<EOF
+[Unit]
+Description=Episodic memory MCP server shared by all agents (http://127.0.0.1:$MCP_PORT/mcp)
+
+[Service]
+ExecStart=$WRAPPER serve --port $MCP_PORT
+$node_env
+Restart=always
+RestartSec=2
+MemoryMax=1G
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable episodic-memory.service
+  systemctl --user restart episodic-memory.service
+  mcp_entry="{type: \"http\", url: \"http://127.0.0.1:$MCP_PORT/mcp\"}"
+else
+  mcp_entry='{type: "stdio", command: $cmd, args: ["mcp"]}'
+fi
+
+# mcp.json also holds machine-specific servers; merge only our entry.
+MCP_JSON="$OMP_AGENT_DIR/mcp.json"
+[[ -f "$MCP_JSON" ]] || echo '{"mcpServers": {}}' > "$MCP_JSON"
+tmp="$(mktemp)"
+jq --arg cmd "$WRAPPER" ".mcpServers[\"episodic-memory\"] = $mcp_entry" "$MCP_JSON" > "$tmp"
+mv "$tmp" "$MCP_JSON"
+
+echo "episodic-memory ready: MCP server and session sync hook registered in $OMP_AGENT_DIR"

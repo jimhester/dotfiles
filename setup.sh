@@ -6,6 +6,7 @@
 set -e
 
 DOTFILES_DIR="$HOME/dotfiles"
+EM_DIR="${EPISODIC_MEMORY_DIR:-$HOME/p/episodic-memory}"
 
 # Detect OS
 if [[ "$OSTYPE" == darwin* ]]; then
@@ -19,27 +20,30 @@ echo "Setting up dotfiles for $OS..."
 # Install packages
 echo "Installing packages..."
 if [[ "$OS" == "linux" ]]; then
-    sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq
+    sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq tmux stow
 else
-    brew install zsh neovim ripgrep fd fzf jq
+    brew bundle --file="$DOTFILES_DIR/Brewfile"
 fi
 
-# Install oh-my-zsh if not present
-if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-    echo "Installing oh-my-zsh..."
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended --keep-zshrc
-else
-    echo "oh-my-zsh already installed"
+# antidote (zsh plugin manager); macOS gets it from the Brewfile
+if [[ "$OS" == "linux" && ! -d "$HOME/.antidote" ]]; then
+    git clone --depth 1 https://github.com/mattmc3/antidote.git "$HOME/.antidote"
 fi
 
-# Initialize git submodules (zsh plugins, etc.)
-echo "Initializing git submodules..."
-git -C "$DOTFILES_DIR" submodule update --init --recursive
+# starship prompt; macOS gets it from the Brewfile
+if [[ "$OS" == "linux" ]] && ! command -v starship >/dev/null 2>&1 && [[ ! -x "$HOME/.local/bin/starship" ]]; then
+    mkdir -p "$HOME/.local/bin"
+    curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"
+fi
 
-# Generate terminfo if they do not already exist
-mkdir -p ~/.terminfo/s/
-if [[ ! -e ~/.terminfo/s/screen-256color ]]; then
-    tic "$DOTFILES_DIR/terminfo/terminfo-20120811.src"
+# nvm (multiple node versions). PROFILE=/dev/null keeps the installer out of rc files;
+# zshrc already sets up nvm lazily.
+if [[ ! -d "$HOME/.nvm" ]]; then
+    echo "Installing nvm..."
+    curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | PROFILE=/dev/null bash
+    export NVM_DIR="$HOME/.nvm"
+    # shellcheck disable=SC1091
+    . "$NVM_DIR/nvm.sh" && nvm install --lts
 fi
 
 function make_link(){
@@ -47,39 +51,62 @@ function make_link(){
     mkdir -p "${1%/*}"
     if [[ -h "$1" ]]; then
         rm "$1"
-    elif [[ -f "$1" ]]; then
-        mv "$1" "$1.bak"
-    elif [[ -d "$1" ]]; then
-        mv "$1" "$1.bak"
+    elif [[ -e "$1" ]]; then
+        mv "$1" "$1.bak.$(date +%Y%m%d%H%M%S)"
     fi
     ln -s "$2" "$1"
 }
 
-# Shell dotfiles
-for file in \
-    zsh/{zshenv,zshrc} \
-    tmux/tmux.conf \
-    inputrc/inputrc \
-    R/{Renviron,Rprofile} \
-    perl/perltidyrc; do
-    make_link "$HOME/.${file##*/}" "$DOTFILES_DIR/$file"
-done
-
-# Make dircolors link
-make_link ~/.dir_colors "$DOTFILES_DIR/dircolors/dircolors.ansi-dark"
-
-# Make colemak directory link
-make_link ~/.colemak "$DOTFILES_DIR/colemak/"
-
-# Herdr config
-make_link ~/.config/herdr/config.toml "$DOTFILES_DIR/herdr/config.toml"
-
-# Ghostty config (macOS reads Application Support; Linux reads XDG)
+# Symlinks via GNU stow: each top-level package directory mirrors $HOME.
+PACKAGES=(zsh tmux nvim git R perl inputrc dircolors colemak starship bin claude agents)
 if [[ "$OS" == "macos" ]]; then
-    make_link "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty" "$DOTFILES_DIR/ghostty/config.ghostty"
+    # Ghostty on macOS reads ~/Library/Application Support/com.mitchellh.ghostty
+    PACKAGES+=(ghostty-mac herdr-default)
 else
-    make_link ~/.config/ghostty/config.ghostty "$DOTFILES_DIR/ghostty/config.ghostty"
+    PACKAGES+=(ghostty bin-linux)
+    # WSL renders inline images with sixel; elsewhere herdr's default is kitty graphics
+    if grep -qi microsoft /proc/version 2>/dev/null; then
+        PACKAGES+=(herdr-wsl)
+    else
+        PACKAGES+=(herdr-default)
+    fi
 fi
+
+# Before stowing, clear what would conflict: symlinks into the dotfiles repo
+# (an older layout) are removed, real files are moved to <name>.bak.<timestamp>.
+function clear_conflicts(){
+    local pkg="$1" rel target dir stamp
+    stamp="$(date +%Y%m%d%H%M%S)"
+    while IFS= read -r rel; do
+        target="$HOME/$rel"
+        # a parent directory that is a symlink into the repo would redirect stow into it
+        dir="${target%/*}"
+        while [[ "$dir" != "$HOME" && "$dir" == "$HOME"/* ]]; do
+            if [[ -h "$dir" && "$(readlink -m "$dir")" == "$DOTFILES_DIR"/* ]]; then
+                rm "$dir"
+            fi
+            dir="${dir%/*}"
+        done
+        if [[ -h "$target" ]]; then
+            if [[ "$(readlink -m "$target")" == "$DOTFILES_DIR"/* ]]; then
+                rm "$target"
+            else
+                mv "$target" "$target.bak.$stamp"
+            fi
+        elif [[ -e "$target" ]]; then
+            mv "$target" "$target.bak.$stamp"
+        fi
+    done < <(cd "$DOTFILES_DIR/$pkg" && find . \( -type f -o -type l \) | sed 's|^\./||')
+}
+
+# Dangling links from layouts that no longer exist in the repo
+find "$HOME" -maxdepth 1 -type l -lname "$DOTFILES_DIR/*" ! -exec test -e {} \; -delete
+
+for pkg in "${PACKAGES[@]}"; do
+    clear_conflicts "$pkg"
+done
+# --no-folding: tools write into ~/.config, ~/.claude, ~/.local/bin etc.; link files, not directories
+stow --no-folding --restow --dir="$DOTFILES_DIR" --target="$HOME" "${PACKAGES[@]}"
 
 # Windows Terminal (WSL): merge the Catppuccin scheme into settings.json and
 # make it the default. A JSON fragment didn't apply its profile updates here,
@@ -104,32 +131,15 @@ EOF
     fi
 fi
 
-# Clone work repo for Claude Code tooling
-WORK_REPO="$DOTFILES_DIR/work"
-if [[ ! -d "$WORK_REPO" ]]; then
-    echo "Cloning work repo..."
-    git clone https://github.com/jimhester/work.git "$WORK_REPO"
-else
-    echo "Work repo already exists at $WORK_REPO"
-fi
-
-# Herdr/omp task launcher.
-make_link ~/.local/bin/workon "$DOTFILES_DIR/bin/workon"
-
-# workon skill for dispatching tasks; ~/.agents/skills is read by both omp and Codex.
-make_link ~/.agents/skills/workon "$DOTFILES_DIR/codex/skills/workon"
-
-# FULU bridge launcher for bambu-printer-mcp (BAMBU_NETWORK_BRIDGE_COMMAND)
-make_link ~/.local/bin/fulu-host-wrapper "$DOTFILES_DIR/bin/fulu-host-wrapper"
-
-# Claude Code config
-make_link ~/.claude/CLAUDE.md "$DOTFILES_DIR/claude/CLAUDE.md"
-
 # Episodic memory for omp (MCP server + session sync hook)
-"$DOTFILES_DIR/bin/setup-episodic-memory"
+"$DOTFILES_DIR/scripts/setup-episodic-memory" || echo "warning: episodic-memory setup failed; re-run scripts/setup-episodic-memory after fixing" >&2
 
-# Codex config and skills
-make_link ~/.codex/config.toml "$DOTFILES_DIR/codex/config.toml"
+# Codex config: render the template once. Codex writes machine state (project
+# trust, hooks) into the live file, so it is neither symlinked nor overwritten.
+if [[ ! -e ~/.codex/config.toml ]]; then
+    mkdir -p ~/.codex
+    sed "s|__HOME__|$HOME|g" "$DOTFILES_DIR/codex/config.toml" > ~/.codex/config.toml
+fi
 
 SUPERPOWERS_SKILLS=""
 if [[ -d "$HOME/.codex/superpowers/skills" ]]; then
@@ -144,25 +154,21 @@ fi
 
 make_link ~/.agents/skills/superpowers "$SUPERPOWERS_SKILLS"
 
-if [[ -d "$HOME/p/episodic-memory/skills" ]]; then
-    make_link ~/.agents/skills/episodic-memory "$HOME/p/episodic-memory/skills"
+if [[ -d "$EM_DIR/skills" ]]; then
+    make_link ~/.agents/skills/episodic-memory "$EM_DIR/skills"
 fi
 
-if [[ -f "$HOME/p/episodic-memory/agents/search-conversations.md" ]]; then
-    make_link ~/.agents/agents/search-conversations.md "$HOME/p/episodic-memory/agents/search-conversations.md"
+if [[ -f "$EM_DIR/agents/search-conversations.md" ]]; then
+    make_link ~/.agents/agents/search-conversations.md "$EM_DIR/agents/search-conversations.md"
 fi
 
-# Git config
-git config --global core.excludesfile "$DOTFILES_DIR/.gitignore"
+# Git config (the global ignore file is ~/.config/git/ignore, from the git package)
+git config --global --unset core.excludesfile || true
 git config --global user.name "Jim Hester"
 git config --global user.email "james.f.hester@gmail.com"
 
-# Neovim config (modern setup using lazy.nvim)
-mkdir -p ~/.config
-make_link ~/.config/nvim "$DOTFILES_DIR/nvim"
-
 echo ""
-echo "Dotfiles symlinks created!"
+echo "Dotfiles linked!"
 
 # Set zsh as default shell if not already
 if [[ "$SHELL" != *"zsh"* ]]; then

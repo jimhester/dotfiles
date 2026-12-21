@@ -1,0 +1,29 @@
+# Modeled on the old oh-my-zsh "gentoo" prompt: user@host dir (branch) ❯
+add_newline = false
+format = "$username$hostname$directory$git_branch$character"
+
+[username]
+show_always = true
+format = "[$user]($style)"
+style_user = "bold green"
+style_root = "bold red"
+
+[hostname]
+ssh_only = false
+format = "[@$hostname]($style) "
+style = "bold green"
+
+[directory]
+truncation_length = 0
+format = "[$path]($style) "
+style = "bold blue"
+
+[git_branch]
+symbol = ""
+format = "[($branch)]($style) "
+style = "yellow"
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold green)"

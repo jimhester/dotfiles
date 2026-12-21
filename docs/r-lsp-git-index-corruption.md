@@ -23,7 +23,7 @@ The follow-up session ran the blocked steps. Key results that **refine** the dia
 - **There are two distinct culprit directories, same mechanism:**
   - **Tree A — the r-languageserver launcher** → overwrote `rstudioconnectserver/.git/index`
     (the 11-entry foreign tree below). Launcher is no longer on disk; older event (index mtime 2026-06-08).
-  - **Tree B — `~/p/superpowers`** → wrote its tree into the worktree indices of the three Netflix
+  - **Tree B — `~/p/superpowers`** → wrote its tree into the worktree indices of three work
     repos. **Confirmed by blob identity** — the "missing" blobs resolve to superpowers files in
     `git -C ~/p/superpowers ls-tree -r HEAD`:
     `hooks/session-start.sh`, `skills/requesting-code-review/code-reviewer.md`,
@@ -46,10 +46,10 @@ The follow-up session ran the blocked steps. Key results that **refine** the dia
 
 - **Consequence for the fix:** the narrow "scrub GIT_* only on the R-LSP `cmd`" option below would
   **not** have prevented the superpowers corruption. **Use the broad fix** — scrub `GIT_*` from
-  nvim's whole environment in `nvim/init.lua` (before `require("lazy").setup`) so gitsigns, fugitive,
+  nvim's whole environment in `nvim/.config/nvim/init.lua` (before `require("lazy").setup`) so gitsigns, fugitive,
   the R LSP, `:terminal`, and any other subprocess are all covered.
 
-- Confirmed footgun: `zsh/zshenv:6` PATH is
+- Confirmed footgun: `zsh/.zshenv:6` PATH is
   `.:$HOME/bin:…:./node_modules/.bin:…` — `.` is first, `./node_modules/.bin` near the end.
 
 ### Repair DONE (2026-06-18)
@@ -70,16 +70,16 @@ harmless dangling objects remain (gc anytime). `git status` works in every repo 
 
 All three applied (not yet committed):
 
-1. **Broad `GIT_*` env scrub in `nvim/init.lua`** (top of file, before lazy bootstrap) — unsets
+1. **Broad `GIT_*` env scrub in `nvim/.config/nvim/init.lua`** (top of file, before lazy bootstrap) — unsets
    `GIT_INDEX_FILE`/`GIT_DIR`/`GIT_WORK_TREE`/`GIT_OBJECT_DIRECTORY`/`GIT_COMMON_DIR`/`GIT_PREFIX`/
    `GIT_NAMESPACE`. Closes the gitsigns/fugitive/R-LSP/`:terminal` channels. Verified: launching
    nvim with those vars set leaves them `nil` inside nvim.
-2. **R-LSP `cmd` fixed** in `nvim/lua/plugins/init.lua` — now
+2. **R-LSP `cmd` fixed** in `nvim/.config/nvim/lua/plugins/init.lua` — now
    `{ "R", "--slave", "-e", "languageserver::run()" }` instead of the bare `r-languageserver`
    launcher. Bypasses the git-running launcher; resolves `R` via PATH (no cwd). NOTE: the R
    `languageserver` package is **not installed** — run `R -e 'install.packages("languageserver")'`
    for the LSP to attach.
-3. **PATH footgun removed** in `zsh/zshenv` (both darwin and Linux branches) — dropped leading `.`
+3. **PATH footgun removed** in `zsh/.zshenv` (both darwin and Linux branches) — dropped leading `.`
    and trailing `./node_modules/.bin`.
 
 Reload: new nvim picks up the config on next launch; `zshenv` applies to new shells (or
@@ -120,12 +120,12 @@ The leak channel:
 
 1. `git` **exports `GIT_INDEX_FILE` to the processes it spawns** (hooks, and the editor). Verified
    empirically — a pre-commit hook saw `GIT_INDEX_FILE=.git/index`.
-2. `EDITOR=nvim` (`zsh/zshrc:15`), so `git commit` (and friends) launch neovim with that env set.
+2. `EDITOR=nvim` (`zsh/.zshrc:15`), so `git commit` (and friends) launch neovim with that env set.
 3. While that env is live, the R language server (spawned by nvim) runs a `git` command in the
    launcher's directory. It inherits the stale `GIT_INDEX_FILE` and clobbers the victim's index.
 
-Contributing footgun: `zsh/zshenv:6` puts `.` and `./node_modules/.bin` at the **front** of `PATH`,
-so a bare `r-languageserver` (configured in `nvim/lua/plugins/init.lua`) resolves relative to the
+Contributing footgun: `zsh/.zshenv:6` puts `.` and `./node_modules/.bin` at the **front** of `PATH`,
+so a bare `r-languageserver` (configured in `nvim/.config/nvim/lua/plugins/init.lua`) resolves relative to the
 current directory — which is how a git-clone'd copy of the launcher gets invoked.
 
 ---
@@ -151,7 +151,7 @@ src/install.r
 src/server.r
 ```
 
-The project's *actual* HEAD tree is completely different (`.netflix`, `.newt.yml`, `docs/`, `ops/`,
+The project's *actual* HEAD tree is completely different (`.ci/`, `config.yml`, `docs/`, `ops/`,
 `post-install.sh`, `root/`, `scripts/`, …). The index was overwritten with the launcher's repo tree.
 
 Index size: `1124` bytes (11 entries). Every worktree index in the same repo is 4.5–5.6 KB — i.e.
@@ -234,7 +234,7 @@ corruption recurred anyway.
 ## Proposed fix
 
 Strip git environment variables from the R language server's spawned process so its launcher can
-never act on a leaked index. In `nvim/lua/plugins/init.lua`:
+never act on a leaked index. In `nvim/.config/nvim/lua/plugins/init.lua`:
 
 ```lua
 vim.lsp.config("r_language_server", {
@@ -262,7 +262,7 @@ end
 ```
 
 Separately worth considering: removing the leading `.` (and `./node_modules/.bin`) from `PATH` in
-`zsh/zshenv:6`.
+`zsh/.zshenv:6`.
 
 ---
 
