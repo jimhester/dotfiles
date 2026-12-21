@@ -37,6 +37,17 @@ if [[ "$OS" == "linux" ]] && ! command -v starship >/dev/null 2>&1 && [[ ! -x "$
     curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"
 fi
 
+# herdr and omp; macOS gets them from the Brewfile. Both installers put a
+# prebuilt binary in ~/.local/bin.
+if [[ "$OS" == "linux" ]]; then
+    command -v herdr >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/herdr" ]] \
+        || curl -fsSL https://herdr.dev/install.sh | sh \
+        || echo "warning: herdr install failed" >&2
+    command -v omp >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/omp" ]] \
+        || curl -fsSL https://omp.sh/install | sh -s -- --binary \
+        || echo "warning: omp install failed" >&2
+fi
+
 # nvm (multiple node versions). PROFILE=/dev/null keeps the installer out of rc files;
 # zshrc already sets up nvm lazily.
 if [[ ! -d "$HOME/.nvm" ]]; then

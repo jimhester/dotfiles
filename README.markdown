@@ -75,9 +75,8 @@ and use Herdr for lifecycle management.
 ## Packages
 
 On macOS `setup.sh` runs `brew bundle` against `Brewfile` (includes `herdr`, `omp` from
-the `can1357/tap` tap, and Ghostty). On Linux it uses apt; install `herdr`
-(`curl -fsSL https://herdr.dev/install.sh | sh`) and `omp`
-(`curl -fsSL https://omp.sh/install | sh`) manually. `acli` (Jira lookups for `workon`)
+the `can1357/tap` tap, and Ghostty). On Linux it uses apt, and installs `herdr` and `omp`
+with their official installers into `~/.local/bin`. `acli` (Jira lookups for `workon`)
 is not installed.
 
 ## macOS
