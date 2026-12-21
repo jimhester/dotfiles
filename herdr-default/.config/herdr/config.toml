@@ -10,7 +10,7 @@ sidebar_bg = "#000000"
 
 [terminal]
 # graphics_protocol is left at herdr's default (kitty graphics, e.g. Ghostty).
-# WSL/Windows Terminal uses config.wsl.toml (sixel); setup.sh links the right one.
+# WSL/Windows Terminal uses the herdr-wsl stow package instead (sixel).
 shell_mode = "login"
 
 [keys]

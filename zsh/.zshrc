@@ -17,8 +17,19 @@ else
     _plugin_zsh=$ZSH_CACHE_DIR/zsh_plugins.zsh
     if [[ -r "$_antidote" && ( ! -s $_plugin_zsh || $_plugin_txt -nt $_plugin_zsh ) ]]; then
         source "$_antidote"
-        antidote bundle <"$_plugin_txt" >|"$_plugin_zsh"
-        rm -f "$ZSH_CACHE_DIR"/zcompdump*(N)
+        # build aside; keep the bundle only if every plugin was actually cloned,
+        # otherwise drop it so the next shell retries
+        if antidote bundle <"$_plugin_txt" >|"$_plugin_zsh.new" 2>/dev/null \
+            && [[ -s $_plugin_zsh.new ]] \
+            && _d=(${(f)"$(antidote list --dirs 2>/dev/null)"}) \
+            && (( ${#_d} )) && _m=(${^_d}(N/)) && (( ${#_m} == ${#_d} )); then
+            mv -f "$_plugin_zsh.new" "$_plugin_zsh"
+            rm -f "$ZSH_CACHE_DIR"/zcompdump*(N)
+        else
+            rm -f "$_plugin_zsh.new" "$_plugin_zsh"
+            print -u2 "zshrc: antidote bundle incomplete (network?); will retry next shell"
+        fi
+        unset _d _m
     fi
     # plugins call compdef before compinit has run: queue the calls and replay them
     typeset -ga _compdefs=()
@@ -42,8 +53,14 @@ else
     for _f in ~/.config/zsh/*.zsh(N); do source "$_f"; done
     unset _f
 
-    bindkey '^[[A' history-substring-search-up
-    bindkey '^[[B' history-substring-search-down
+    # the omz plugin binds only terminfo's ^[OA/^[OB; cover ^[[A/^[[B too (normal-mode sequence)
+    for _m in emacs viins vicmd; do
+        bindkey -M $_m '^[OA' history-substring-search-up
+        bindkey -M $_m '^[[A' history-substring-search-up
+        bindkey -M $_m '^[OB' history-substring-search-down
+        bindkey -M $_m '^[[B' history-substring-search-down
+    done
+    unset _m
 
     # Edit the current command line in $EDITOR
     autoload -U edit-command-line
@@ -73,10 +90,19 @@ fi
 export NVM_DIR="$HOME/.nvm"
 if [[ -d "$NVM_DIR/versions/node" ]]; then
   _nvm_default="$(<"$NVM_DIR/alias/default" 2>/dev/null)"
-  _nvm_nodes=("$NVM_DIR"/versions/node/v${_nvm_default#v}*(Nn[-1]N))
+  # follow alias chains (default -> lts/* -> lts/<name> -> vX.Y.Z)
+  _nvm_n=0
+  while [[ -n $_nvm_default && -f "$NVM_DIR/alias/$_nvm_default" ]] && (( _nvm_n++ < 10 )); do
+    _nvm_default="$(<"$NVM_DIR/alias/$_nvm_default")"
+  done
+  _nvm_nodes=()
+  case $_nvm_default in
+    ''|node|stable) ;;
+    *) _nvm_nodes=("$NVM_DIR"/versions/node/v${_nvm_default#v}(|.*)(Nn[-1]N)) ;;
+  esac
   (( ${#_nvm_nodes} )) || _nvm_nodes=("$NVM_DIR"/versions/node/v*(Nn[-1]N))
   [[ -d "${_nvm_nodes[1]}/bin" ]] && export PATH="${_nvm_nodes[1]}/bin:$PATH"
-  unset _nvm_default _nvm_nodes
+  unset _nvm_default _nvm_nodes _nvm_n
 fi
 if [[ -s "$NVM_DIR/nvm.sh" ]]; then
   nvm() {

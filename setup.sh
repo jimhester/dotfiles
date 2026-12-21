@@ -22,6 +22,7 @@ echo "Installing packages..."
 if [[ "$OS" == "linux" ]]; then
     sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq tmux stow
 else
+    [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
     brew bundle --file="$DOTFILES_DIR/Brewfile"
 fi
 
@@ -43,8 +44,28 @@ if [[ ! -d "$HOME/.nvm" ]]; then
     curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | PROFILE=/dev/null bash
     export NVM_DIR="$HOME/.nvm"
     # shellcheck disable=SC1091
-    . "$NVM_DIR/nvm.sh" && nvm install --lts
+    . "$NVM_DIR/nvm.sh" && nvm install 24 && nvm alias default 24
 fi
+
+# Resolve a symlink chain to an absolute path (no GNU readlink -m; bash 3.2 safe)
+function resolve_link(){
+    local p="$1" t i=0
+    while [[ -h "$p" && $i -lt 20 ]]; do
+        t="$(readlink "$p")"
+        if [[ "$t" == /* ]]; then p="$t"; else p="${p%/*}/$t"; fi
+        i=$((i+1))
+    done
+    # normalise ".." and "." segments lexically
+    local out="" seg IFS=/
+    for seg in $p; do
+        case "$seg" in
+            ''|.) ;;
+            ..) out="${out%/*}" ;;
+            *) out="$out/$seg" ;;
+        esac
+    done
+    echo "$out"
+}
 
 function make_link(){
     # Make parent directories
@@ -82,13 +103,13 @@ function clear_conflicts(){
         # a parent directory that is a symlink into the repo would redirect stow into it
         dir="${target%/*}"
         while [[ "$dir" != "$HOME" && "$dir" == "$HOME"/* ]]; do
-            if [[ -h "$dir" && "$(readlink -m "$dir")" == "$DOTFILES_DIR"/* ]]; then
+            if [[ -h "$dir" && "$(resolve_link "$dir")" == "$DOTFILES_DIR"/* ]]; then
                 rm "$dir"
             fi
             dir="${dir%/*}"
         done
         if [[ -h "$target" ]]; then
-            if [[ "$(readlink -m "$target")" == "$DOTFILES_DIR"/* ]]; then
+            if [[ "$(resolve_link "$target")" == "$DOTFILES_DIR"/* ]]; then
                 rm "$target"
             else
                 mv "$target" "$target.bak.$stamp"
@@ -100,7 +121,9 @@ function clear_conflicts(){
 }
 
 # Dangling links from layouts that no longer exist in the repo
-find "$HOME" -maxdepth 1 -type l -lname "$DOTFILES_DIR/*" ! -exec test -e {} \; -delete
+for _l in "$HOME"/* "$HOME"/.[!.]*; do
+    if [[ -h "$_l" && ! -e "$_l" && "$(readlink "$_l")" == "$DOTFILES_DIR"/* ]]; then rm "$_l"; fi
+done
 
 for pkg in "${PACKAGES[@]}"; do
     clear_conflicts "$pkg"
@@ -136,6 +159,14 @@ fi
 
 # Codex config: render the template once. Codex writes machine state (project
 # trust, hooks) into the live file, so it is neither symlinked nor overwritten.
+# An older layout symlinked it into the repo: keep the live content as a real file.
+if [[ -h ~/.codex/config.toml && "$(resolve_link ~/.codex/config.toml)" == "$DOTFILES_DIR"/* ]]; then
+    if [[ -e ~/.codex/config.toml ]]; then
+        cp -L ~/.codex/config.toml ~/.codex/config.toml.real && mv -f ~/.codex/config.toml.real ~/.codex/config.toml
+    else
+        rm ~/.codex/config.toml
+    fi
+fi
 if [[ ! -e ~/.codex/config.toml ]]; then
     mkdir -p ~/.codex
     sed "s|__HOME__|$HOME|g" "$DOTFILES_DIR/codex/config.toml" > ~/.codex/config.toml
