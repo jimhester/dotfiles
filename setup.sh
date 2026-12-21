@@ -20,7 +20,7 @@ echo "Setting up dotfiles for $OS..."
 # Install packages
 echo "Installing packages..."
 if [[ "$OS" == "linux" ]]; then
-    sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq tmux stow
+    sudo apt update && sudo apt install -y zsh neovim ripgrep fd-find fzf jq tmux stow git-delta
 else
     [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
     brew bundle --file="$DOTFILES_DIR/Brewfile"
@@ -79,7 +79,7 @@ function make_link(){
 }
 
 # Symlinks via GNU stow: each top-level package directory mirrors $HOME.
-PACKAGES=(zsh tmux nvim git R perl inputrc dircolors colemak starship bin claude agents)
+PACKAGES=(zsh tmux nvim git ssh R perl inputrc dircolors colemak starship bin claude agents)
 if [[ "$OS" == "macos" ]]; then
     # Ghostty on macOS reads ~/Library/Application Support/com.mitchellh.ghostty
     PACKAGES+=(ghostty-mac herdr-default)
@@ -124,6 +124,17 @@ function clear_conflicts(){
 for _l in "$HOME"/* "$HOME"/.[!.]*; do
     if [[ -h "$_l" && ! -e "$_l" && "$(readlink "$_l")" == "$DOTFILES_DIR"/* ]]; then rm "$_l"; fi
 done
+
+# Private SSH hosts: a real ~/.ssh/config not managed by stow becomes config.local
+if [[ -f "$HOME/.ssh/config" && ! -h "$HOME/.ssh/config" ]]; then
+    if [[ ! -e "$HOME/.ssh/config.local" ]]; then
+        mv "$HOME/.ssh/config" "$HOME/.ssh/config.local"
+        chmod 600 "$HOME/.ssh/config.local"
+    else
+        mv "$HOME/.ssh/config" "$HOME/.ssh/config.bak.$(date +%Y%m%d%H%M%S)"
+    fi
+fi
+mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 
 for pkg in "${PACKAGES[@]}"; do
     clear_conflicts "$pkg"
@@ -195,8 +206,84 @@ fi
 
 # Git config (the global ignore file is ~/.config/git/ignore, from the git package)
 git config --global --unset core.excludesfile || true
-git config --global user.name "Jim Hester"
-git config --global user.email "james.f.hester@gmail.com"
+
+# Per-machine git config: commit signing with an SSH key (untracked; included last
+# by ~/.config/git/config). Only the signing block is regenerated.
+CONF_LOCAL="$HOME/.config/git/config.local"
+SIGN_BEGIN="# BEGIN signing (setup.sh)"
+SIGN_END="# END signing (setup.sh)"
+SIGN_KEY=""
+SIGN_PROGRAM=""
+if [[ "$OS" == "macos" ]]; then
+    OP_SOCK="$HOME/Library/Group Containers/2BUA8C4S2Y.com.1password/data/t/agent.sock"
+    [[ -S "$OP_SOCK" ]] && SIGN_KEY="$(SSH_AUTH_SOCK="$OP_SOCK" ssh-add -L 2>/dev/null | head -1 || true)"
+    SIGN_PROGRAM="/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
+elif [[ -f "$HOME/.ssh/id_ed25519.pub" ]]; then
+    SIGN_KEY="$(head -1 "$HOME/.ssh/id_ed25519.pub")"
+fi
+if [[ -z "$SIGN_KEY" || "$SIGN_KEY" != ssh-* && "$SIGN_KEY" != ecdsa-* && "$SIGN_KEY" != sk-* ]]; then
+    echo "No SSH key available for commit signing; skipping. Enable the 1Password SSH agent (macOS) or create ~/.ssh/id_ed25519, then re-run setup.sh."
+else
+    mkdir -p "${CONF_LOCAL%/*}"
+    touch "$CONF_LOCAL"
+    # drop any previous signing block, then append the current one
+    sed "/^$SIGN_BEGIN\$/,/^$SIGN_END\$/d" "$CONF_LOCAL" > "$CONF_LOCAL.tmp"
+    {
+        echo "$SIGN_BEGIN"
+        echo "[gpg]"
+        echo "	format = ssh"
+        [[ -n "$SIGN_PROGRAM" ]] && printf '[gpg "ssh"]\n\tprogram = %s\n\tallowedSignersFile = ~/.config/git/allowed_signers\n' "$SIGN_PROGRAM" \
+            || printf '[gpg "ssh"]\n\tallowedSignersFile = ~/.config/git/allowed_signers\n'
+        echo "[commit]"
+        echo "	gpgsign = true"
+        echo "[user]"
+        # Linux: sign with the key file (no agent needed); macOS: the public key selects it in the 1Password agent
+        if [[ -n "$SIGN_PROGRAM" ]]; then echo "	signingkey = $SIGN_KEY"; else echo "	signingkey = ~/.ssh/id_ed25519"; fi
+        echo "$SIGN_END"
+    } >> "$CONF_LOCAL.tmp"
+    mv "$CONF_LOCAL.tmp" "$CONF_LOCAL"
+    echo "james.f.hester@gmail.com $SIGN_KEY" > "$HOME/.config/git/allowed_signers"
+fi
+
+# GitHub: git credentials and extensions (need `gh auth login` first)
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    gh auth setup-git || true
+    for ext in dlvhdr/gh-dash seachicken/gh-poi meiji163/gh-notify; do
+        if ! gh extension list 2>/dev/null | grep -q "$ext"; then
+            gh extension install "$ext" || echo "warning: could not install $ext" >&2
+        fi
+    done
+else
+    echo "gh not authenticated; run 'gh auth login' then re-run setup.sh for git credentials and gh extensions."
+fi
+
+# 1Password-injected secrets
+if command -v op >/dev/null 2>&1 && op whoami >/dev/null 2>&1; then
+    ( umask 077; op inject -f -i "$DOTFILES_DIR/secrets/zshenv.secrets.tpl" -o "$HOME/.zshenv.secrets" ) \
+        || echo "warning: op inject failed; check the 1Password items (see README)" >&2
+else
+    echo "1Password CLI not signed in; later run: (umask 077; op inject -i $DOTFILES_DIR/secrets/zshenv.secrets.tpl -o ~/.zshenv.secrets)"
+fi
+
+if [[ "$OS" == "macos" ]]; then
+    "$DOTFILES_DIR/macos/defaults.sh" || echo "warning: macOS defaults failed" >&2
+
+    # Touch ID for sudo (survives macOS updates via sudo_local)
+    PAM_WANT=$'auth       optional       /opt/homebrew/lib/pam/pam_reattach.so ignore_ssh\nauth       sufficient     pam_tid.so'
+    if [[ "$(cat /etc/pam.d/sudo_local 2>/dev/null)" != "$PAM_WANT" ]]; then
+        echo "Enabling Touch ID for sudo..."
+        printf '%s\n' "$PAM_WANT" | sudo tee /etc/pam.d/sudo_local >/dev/null
+    fi
+fi
+
+# R via rig (macOS: Brewfile cask; Linux: official tarball)
+if [[ "$OS" == "linux" ]] && ! command -v rig >/dev/null 2>&1; then
+    curl -fsSL "https://github.com/r-lib/rig/releases/download/latest/rig-linux-$(uname -m)-latest.tar.gz" | sudo tar xz -C /usr/local \
+        || echo "warning: rig install failed" >&2
+fi
+if command -v rig >/dev/null 2>&1 && [[ -z "$(rig list 2>/dev/null)" ]]; then
+    rig add release || echo "warning: rig add release failed" >&2
+fi
 
 echo ""
 echo "Dotfiles linked!"

@@ -31,5 +31,7 @@ export VERCEL_PLUGIN_TELEMETRY=off
 # omp disables inline images under herdr; herdr passes kitty graphics through
 [[ -n "$HERDR_ENV" ]] && export PI_FORCE_IMAGE_PROTOCOL=kitty
 
+# 1Password-injected secrets (setup.sh: op inject), then local overrides
+[[ -f ~/.zshenv.secrets ]] && source ~/.zshenv.secrets
 # Source local secrets if they exist (API keys, etc.)
 [[ -f ~/.zshenv.local ]] && source ~/.zshenv.local
