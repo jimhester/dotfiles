@@ -23,6 +23,13 @@
 	navigate = true
 	side-by-side = false
 	line-numbers = true
+# HTTPS credentials from gh (found on PATH, so the same on macOS and Linux)
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential
 # Machine-specific settings (commit signing, etc.); written by setup.sh. Keep LAST.
 [include]
 	path = ~/.config/git/config.local

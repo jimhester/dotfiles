@@ -61,6 +61,10 @@ notifications. The launcher only resolves task metadata, fetches the base branch
 (default: the remote HEAD, e.g. `origin/main`) so new worktrees start from the
 latest remote code, and starts omp.
 
+`setup.sh` sets omp's model roles when none are configured: Sonnet 5.6 for `default`,
+Haiku 5.5 for `smol`, Opus 5.6 for `slow` and `plan`. Change them later with `/model`
+in omp or `omp config set modelRoles`; re-runs leave them alone.
+
 The `workon` Codex skill teaches agents to dispatch issue work through `workon`
 and use Herdr for lifecycle management.
 
@@ -83,15 +87,18 @@ is not installed.
 
 - `macos/defaults.sh` (run by `setup.sh`, idempotent): fast key repeat, no press-and-hold, Finder extensions/path/status bar, no `.DS_Store` on network/USB volumes, Dock autohide, screenshots to `~/Screenshots`.
 - Touch ID for `sudo`: `pam-reattach` from the Brewfile; `setup.sh` writes `/etc/pam.d/sudo_local`.
+- `setup.sh` installs Homebrew when missing, and runs `brew trust` on the Brewfile's third-party tap entries (written as `owner/tap/name`) before `brew bundle`.
 - 1Password app and CLI are Brewfile casks.
 
 ## Git, SSH, signing
 
 - `~/.config/git/config` is tracked (identity, delta pager, rebase/prune/rerere defaults) and includes the untracked `~/.config/git/config.local` last.
-- `setup.sh` writes the signing block of `config.local` (SSH commit signing) plus `~/.config/git/allowed_signers`. macOS uses the key from the 1Password agent and `op-ssh-sign`; Linux uses `~/.ssh/id_ed25519`. With no key it skips signing; re-run `setup.sh` later.
+- `setup.sh` writes the signing block of `config.local` (SSH commit signing) plus `~/.config/git/allowed_signers`. macOS uses the key from the 1Password agent and `op-ssh-sign`; Linux uses `~/.ssh/id_ed25519`. With no key, it offers to create one (`SSH key - <hostname>` in 1Password, or `ssh-keygen`); declined, it skips signing until a re-run. Skip 1Password's own "Configure Commit Signing" dialog: it would write a separate `~/.gitconfig`.
+- `setup.sh` registers that key on GitHub as both an authentication and a signing key (titled with the hostname), and adds GitHub's SSH host keys to `~/.ssh/known_hosts` from `api.github.com/meta`.
+- The tracked git config uses `gh auth git-credential` for HTTPS to github.com, so `gh auth login` leaves it alone.
 - `~/.ssh/config` is tracked: `Include ~/.ssh/config.local`, `Host *` defaults, and the 1Password agent on macOS. Private hosts go in `~/.ssh/config.local`; an existing real `~/.ssh/config` is moved there on first run.
 - `delta` comes from Brewfile / apt (`git-delta`).
-- `setup.sh` installs the `gh` extensions `gh-dash`, `gh-poi` and `gh-notify` (needs `gh auth login`) and runs `gh auth setup-git`.
+- `setup.sh` installs the `gh` extensions `gh-dash`, `gh-poi` and `gh-notify`.
 
 ## Secrets
 
@@ -104,9 +111,7 @@ is not installed.
 ## One-time manual steps
 
 1. In 1Password (Private vault) create items `Google API Key`, `Gemini API Key`, `PixelLab API Token`, each with a `credential` field.
-2. Enable the 1Password SSH agent (Settings > Developer) and add your key; sign in to the CLI (`op whoami`).
-3. `gh auth login`.
-4. Re-run `./setup.sh`.
+2. Run `./setup.sh` from a terminal. It prompts, in order, for: the Homebrew installer (password), `gh auth login` in the browser, turning on 1Password's Settings > Developer > "Use the SSH agent" and "Integrate with 1Password CLI", and creating the SSH key. Run without a terminal, it skips these steps; re-run it later.
 
 Machine-specific shell config (not tracked) goes in `~/.zshrc.local` and
 `~/.zshenv.local`.

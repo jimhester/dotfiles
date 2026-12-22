@@ -38,7 +38,7 @@ Use `--model MODEL` to start the agent on a model other than omp's default,
 for example a cheaper one for routine fixes:
 
 ```bash
-workon --no-focus --model anthropic/claude-sonnet-5-5 123
+workon --no-focus --model anthropic/claude-haiku-5-5 123
 ```
 
 Use `--dry-run` when the target, branch, or prompt needs verification before
