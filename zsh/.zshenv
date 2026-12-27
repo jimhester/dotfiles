@@ -13,6 +13,8 @@ if [[ "$OSTYPE" == darwin* ]]; then
 else
     # Linux/WSL
     export PATH=$HOME/bin:$HOME/.local/bin:$HOME/.local/share/nvim/mason/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+    # WSL keeps nvidia-smi and the CUDA driver libraries here
+    [[ -d /usr/lib/wsl/lib ]] && export PATH=$PATH:/usr/lib/wsl/lib
 fi
 #history base for per directory history
 export HISTORY_BASE=$HOME/.directory_history
