@@ -34,4 +34,5 @@ export VERCEL_PLUGIN_TELEMETRY=off
 # 1Password-injected secrets (setup.sh: op inject), then local overrides
 [[ -f ~/.zshenv.secrets ]] && source ~/.zshenv.secrets
 # Source local secrets if they exist (API keys, etc.)
-[[ -f ~/.zshenv.local ]] && source ~/.zshenv.local
+# `if`, not `&&`: a missing file must not leave status 1 (breaks `ssh host exit`)
+if [[ -f ~/.zshenv.local ]]; then source ~/.zshenv.local; fi
